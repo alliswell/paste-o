@@ -16,23 +16,41 @@ public struct Clip: Equatable {
     }
 }
 
-/// Recent copies, newest first. Lives in memory only.
+/// Pinned items, then recent copies, newest first. Recent copies live in memory only.
 public struct ClipHistory {
     public static let pageSize = 9
     public static let limit = pageSize * 5
 
     public private(set) var clips: [Clip] = []
+    /// Oldest pin first, so a pin keeps its number as more are added.
+    public private(set) var pins: [Clip] = []
+    public var all: [Clip] { pins + clips }
 
-    public init() {}
+    public init(pins: [String] = []) {
+        self.pins = pins.map { Clip(text: $0, copiedAt: Date()) }
+    }
 
-    /// Adds a copy to the top. Text already in the list moves up instead of repeating.
+    /// Adds a copy to the top. Text already in the list moves up instead of repeating,
+    /// and pinned text stays where it is.
     public mutating func add(_ text: String, at date: Date = Date()) {
-        guard text.contains(where: { !$0.isWhitespace }) else { return }
+        guard text.contains(where: { !$0.isWhitespace }),
+              !pins.contains(where: { $0.text == text }) else { return }
         clips.removeAll { $0.text == text }
         clips.insert(Clip(text: text, copiedAt: date), at: 0)
         if clips.count > Self.limit { clips.removeLast(clips.count - Self.limit) }
     }
 
+    /// Pins a recent copy, or puts a pinned one back at the top of the recent copies.
+    public mutating func togglePin(_ text: String) {
+        if let index = pins.firstIndex(where: { $0.text == text }) {
+            pins.remove(at: index)
+            add(text)
+        } else if let index = clips.firstIndex(where: { $0.text == text }) {
+            pins.append(clips.remove(at: index))
+        }
+    }
+
+    /// Forgets recent copies. Pins stay.
     public mutating func clear() { clips.removeAll() }
 }
 
@@ -41,7 +59,10 @@ public struct PickerSelection: Equatable {
     public let count: Int
     public private(set) var index = 0
 
-    public init(count: Int) { self.count = count }
+    public init(count: Int, index: Int = 0) {
+        self.count = count
+        move(by: index)
+    }
 
     public var pageCount: Int { max(1, (count + ClipHistory.pageSize - 1) / ClipHistory.pageSize) }
     public var page: Int { index / ClipHistory.pageSize }

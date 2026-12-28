@@ -33,6 +33,37 @@ final class ClipHistoryTests: XCTestCase {
         XCTAssertEqual(clip.preview, "a b c")
     }
 
+    func testPinsSitAboveRecentAndKeepTheirOrder() {
+        var history = ClipHistory()
+        for text in ["a", "b", "c"] { history.add(text) }
+        history.togglePin("a"); history.togglePin("c")
+        XCTAssertEqual(history.all.map(\.text), ["a", "c", "b"])
+        history.add("d")
+        XCTAssertEqual(history.all.map(\.text), ["a", "c", "d", "b"])
+    }
+
+    func testCopyingPinnedTextDoesNotRepeatIt() {
+        var history = ClipHistory(pins: ["a"])
+        history.add("a")
+        XCTAssertEqual(history.all.map(\.text), ["a"])
+    }
+
+    func testUnpinReturnsToTopOfRecent() {
+        var history = ClipHistory(pins: ["a"])
+        history.add("b")
+        history.togglePin("a")
+        XCTAssertTrue(history.pins.isEmpty)
+        XCTAssertEqual(history.clips.map(\.text), ["a", "b"])
+    }
+
+    func testClearAndLimitLeavePinsAlone() {
+        var history = ClipHistory(pins: ["keep"])
+        for i in 0..<(ClipHistory.limit + 3) { history.add("\(i)") }
+        XCTAssertEqual(history.all.count, ClipHistory.limit + 1)
+        history.clear()
+        XCTAssertEqual(history.all.map(\.text), ["keep"])
+    }
+
     func testSelectionStopsAtEnds() {
         var selection = PickerSelection(count: 2)
         selection.move(by: -1)

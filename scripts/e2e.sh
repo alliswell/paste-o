@@ -43,4 +43,19 @@ screencapture -x "$out/concealed.png"
 keys 'key code 18'; sleep 1          # 1
 keys 'key code 1 using command down'; sleep 2
 textutil -convert txt -stdout "$out/target.rtf" | tee /dev/stderr | grep -q 'Rich and boldRich and bold'
+
+# Pins survive a quit: pin item 1, restart, and it is still item 1 after a newer copy.
+printf 'Pinned reply' | pbcopy; sleep 1
+shortcut
+keys 'key code 35'; sleep 1          # P
+screencapture -x "$out/pinned.png"
+keys 'key code 53'; sleep 1          # esc
+pkill -x PasteO; sleep 1; open dist/Paste-O.app; sleep 3
+printf 'Newer copy' | pbcopy; sleep 1
+open -a TextEdit; sleep 1
+shortcut
+screencapture -x "$out/pinned-after-restart.png"
+keys 'key code 18'; sleep 1          # 1
+keys 'key code 1 using command down'; sleep 2
+textutil -convert txt -stdout "$out/target.rtf" | tee /dev/stderr | grep -q 'Pinned reply$'
 echo "E2E passed"

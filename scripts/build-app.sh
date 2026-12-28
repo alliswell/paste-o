@@ -18,5 +18,5 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
 
-codesign --force --sign - "$app"
+codesign --force --sign "${SIGN_IDENTITY:--}" "$app"
 echo "Built $app"

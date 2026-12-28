@@ -5,7 +5,8 @@ import ServiceManagement
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let clipboard = Clipboard()
     private let picker = PickerPanel()
-    private var history = ClipHistory()
+    private static let pinsKey = "pins"
+    private var history = ClipHistory(pins: UserDefaults.standard.stringArray(forKey: pinsKey) ?? [])
     private var hotKey: HotKey?
     private var statusItem: NSStatusItem!
 
@@ -19,6 +20,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         clipboard.onCopy = { [weak self] in self?.history.add($0) }
         clipboard.start()
         picker.onPick = { [weak self] in self?.pastePlain($0.text) }
+        picker.onTogglePin = { [unowned self] clip in
+            history.togglePin(clip.text)
+            UserDefaults.standard.set(history.pins.map(\.text), forKey: Self.pinsKey)
+            return history
+        }
         hotKey = HotKey { [weak self] in self?.togglePicker() }
         if !Paster.isAllowed { Paster.requestPermission() }
     }
@@ -32,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else if !Paster.isAllowed {
             notice = "AUTO-PASTE IS OFF. PICK ONE, THEN PRESS ⌘V."
         }
-        picker.show(history.clips, notice: notice)
+        picker.show(history, notice: notice)
     }
 
     private func pastePlain(_ text: String) {
@@ -55,13 +61,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if menu.numberOfItems > 0 { menu.addItem(.separator()) }
 
         let recent = history.clips.prefix(ClipHistory.pageSize)
-        menu.addItem(label(recent.isEmpty ? "Nothing copied yet" : "Paste as plain text"))
-        for clip in recent {
-            let title = clip.preview.count > 48 ? clip.preview.prefix(47) + "…" : clip.preview
-            add(title, #selector(pasteFromMenu), to: menu).representedObject = clip.text
+        if !history.pins.isEmpty {
+            menu.addItem(label("Pinned"))
+            history.pins.forEach { addClip($0, to: menu) }
+            menu.addItem(.separator())
         }
+        menu.addItem(label(recent.isEmpty ? "Nothing copied yet" : "Recent"))
+        recent.forEach { addClip($0, to: menu) }
         menu.addItem(.separator())
-        if !recent.isEmpty { add("Clear History", #selector(clearHistory), to: menu) }
+        if !recent.isEmpty { add("Clear Recent Copies", #selector(clearHistory), to: menu) }
         add("Open at Login", #selector(toggleLogin), to: menu).state =
             SMAppService.mainApp.status == .enabled ? .on : .off
         add("Quit Paste-O", #selector(quit), to: menu)
@@ -72,6 +80,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
         item.target = self
         return item
+    }
+
+    private func addClip(_ clip: Clip, to menu: NSMenu) {
+        let title = clip.preview.count > 48 ? clip.preview.prefix(47) + "…" : clip.preview
+        add(title, #selector(pasteFromMenu), to: menu).representedObject = clip.text
     }
 
     private func label(_ title: String) -> NSMenuItem {

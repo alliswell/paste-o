@@ -7,6 +7,11 @@ import PasteOCore
 final class PickerPanel: NSPanel, NSWindowDelegate {
     private let list = PickerView()
     var onPick: ((Clip) -> Void)?
+    /// Pins or unpins, and returns the updated history.
+    var onTogglePin: ((Clip) -> ClipHistory)? {
+        get { list.onTogglePin }
+        set { list.onTogglePin = newValue }
+    }
 
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
@@ -26,8 +31,8 @@ final class PickerPanel: NSPanel, NSWindowDelegate {
 
     override var canBecomeKey: Bool { true }
 
-    func show(_ clips: [Clip], notice: String?) {
-        list.load(clips, notice: notice)
+    func show(_ history: ClipHistory, notice: String?) {
+        list.load(history, notice: notice)
         let size = list.fittingSize
         let screen = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
         // Top edge stays put however many rows there are.
@@ -61,8 +66,10 @@ final class PickerPanel: NSPanel, NSWindowDelegate {
 /// carries an arrow, so it reads without color.
 final class PickerView: NSView {
     var onPick: ((Clip) -> Void)?
+    var onTogglePin: ((Clip) -> ClipHistory)?
 
     private var clips: [Clip] = []
+    private var pinCount = 0
     private var notice: String?
     private var selection = PickerSelection(count: 0)
     private var openedAt = Date()
@@ -91,8 +98,9 @@ final class PickerView: NSView {
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    func load(_ clips: [Clip], notice: String?) {
-        self.clips = clips
+    func load(_ history: ClipHistory, notice: String?) {
+        clips = history.all
+        pinCount = history.pins.count
         self.notice = notice
         selection = PickerSelection(count: clips.count)
         openedAt = Date()
@@ -119,6 +127,7 @@ final class PickerView: NSView {
         case kVK_DownArrow: selection.move(by: 1)
         case kVK_LeftArrow: selection.movePage(by: -1)
         case kVK_RightArrow: selection.movePage(by: 1)
+        case kVK_ANSI_P: togglePin()
         case kVK_Return, kVK_ANSI_KeypadEnter: return pick()
         default: return
         }
@@ -137,12 +146,23 @@ final class PickerView: NSView {
         onPick?(clips[selection.index])
     }
 
+    /// The selection follows the item to its new place.
+    private func togglePin() {
+        guard clips.indices.contains(selection.index), let onTogglePin else { return }
+        let clip = clips[selection.index]
+        let history = onTogglePin(clip)
+        clips = history.all
+        pinCount = history.pins.count
+        selection = PickerSelection(count: clips.count,
+                                    index: clips.firstIndex { $0.text == clip.text } ?? 0)
+    }
+
     /// The rows are drawn, not real controls, so tell VoiceOver what is selected.
     func announceSelection() {
         guard let window else { return }
         let text = clips.isEmpty
             ? "Nothing copied yet"
-            : "\(selection.index + 1) of \(clips.count). \(clips[selection.index].preview.prefix(200))"
+            : "\(selection.index + 1) of \(clips.count). \(selection.index < pinCount ? "Pinned. " : "")\(clips[selection.index].preview.prefix(200))"
         NSAccessibility.post(element: window, notification: .announcementRequested, userInfo: [
             .announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue,
         ])
@@ -163,12 +183,19 @@ final class PickerView: NSView {
         if clips.isEmpty {
             drawText("Nothing copied yet.", in: row(0).insetBy(dx: margin, dy: 0), size: 13, color: ink)
         }
-        for (offset, index) in range.enumerated() { drawRow(offset, clip: clips[index], selected: index == selection.index) }
+        for (offset, index) in range.enumerated() {
+            drawRow(offset, clip: clips[index], selected: index == selection.index, pinned: index < pinCount)
+        }
+        // A heavy rule marks where pins end and recent copies begin.
+        if pinCount > range.lowerBound, pinCount < range.upperBound {
+            rule(at: row(pinCount - range.lowerBound).minY - 1, thickness: 2)
+        }
 
         let footer = barHeight + rowHeight * CGFloat(visibleRows)
         rule(at: footer, thickness: 2)
         let pages = selection.pageCount > 1 ? "   [←→] MORE" : ""
-        drawText("[1–9] PASTE   [↑↓ ↩] SELECT, PASTE" + pages, in: bar(at: footer), color: ink)
+        let pin = selection.index < pinCount ? "   [P] UNPIN" : "   [P] PIN"
+        drawText("[1–9] PASTE   [↑↓ ↩] SELECT, PASTE" + pin + pages, in: bar(at: footer), color: ink)
         drawText("[ESC] CLOSE", in: bar(at: footer), color: ink, align: .right)
         if let notice {
             rule(at: footer + barHeight, thickness: 1)
@@ -181,7 +208,7 @@ final class PickerView: NSView {
         border.stroke()
     }
 
-    private func drawRow(_ offset: Int, clip: Clip, selected: Bool) {
+    private func drawRow(_ offset: Int, clip: Clip, selected: Bool, pinned: Bool) {
         let rect = row(offset)
         if selected {
             ink.setFill()
@@ -193,8 +220,9 @@ final class PickerView: NSView {
         if selected { drawText("▸", in: column(rect, x: margin, width: 16), size: 13, color: color) }
         drawText("\(offset + 1)", in: column(rect, x: 36, width: 20), size: 13, weight: .bold, color: color)
         drawText(clip.preview, in: column(rect, x: 64, width: width - 64 - 72), size: 13, color: color)
-        drawText(ageLabel(from: clip.copiedAt, to: openedAt),
-                 in: column(rect, x: width - margin - 48, width: 48), color: color, align: .right)
+        drawText(pinned ? "PIN" : ageLabel(from: clip.copiedAt, to: openedAt),
+                 in: column(rect, x: width - margin - 48, width: 48),
+                 weight: pinned ? .bold : .regular, color: color, align: .right)
     }
 
     private func bar(at y: CGFloat) -> NSRect {
