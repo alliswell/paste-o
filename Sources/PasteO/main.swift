@@ -6,7 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let clipboard = Clipboard()
     private let picker = PickerPanel()
     private static let pinsKey = "pins"
-    private var history = ClipHistory(pins: UserDefaults.standard.stringArray(forKey: pinsKey) ?? [])
+    private var history = ClipHistory(pins: UserDefaults.standard.stringArray(forKey: AppDelegate.pinsKey) ?? [])
     private var hotKey: HotKey?
     private var statusItem: NSStatusItem!
 
