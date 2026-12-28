@@ -2,6 +2,8 @@
 
 A small Mac menu bar app that remembers what you copied and pastes it as plain text.
 
+![Copying a styled headline, opening the Paste-O list, pasting it as plain text, then pinning an address](docs/demo.gif)
+
 **⇧⌥⌘V** opens the list. Press **1–9** to paste that item. Or use **↑ ↓** and **return**. **← →** shows older items, **esc** closes.
 
 **P** pins the selected item, or unpins it. Pins sit above recent copies, keep their number, and survive a quit. They are saved unencrypted in the app's preferences, so don't pin passwords.
